@@ -3,66 +3,120 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Michael Heavener — live software projects and GitHub activity.">
-  <title>GitHub // Michael Heavener</title>
+  <meta name="description" content="Michael Heavener: live software projects, public repositories, and GitHub activity.">
+  <title>GitHub Activity: Michael Heavener</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f6f3ec'/%3E%3Crect x='2' y='2' width='28' height='28' fill='none' stroke='%231b5e3c' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-size='16' font-weight='700' fill='%23181a17'%3EH%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap">
   <link rel="stylesheet" href="/style.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('hv-theme');
+        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body class="github-page" data-github-root>
-  <div class="github-wrap">
-    <header class="github-header">
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a class="brand-mark" href="https://heavener.co">
+        <span class="brand-name">Michael Heavener</span>
+        <span class="brand-meta">heavener.co/github</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="https://heavener.co">Home</a>
+        <a href="#repos">Repositories</a>
+        <a href="#activity">Activity</a>
+        <a href="https://github.com/michaelheavener4" target="_blank" rel="noopener noreferrer">GitHub Profile</a>
+      </nav>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Switch color theme">
+        <span class="theme-indicator" aria-hidden="true"></span>
+        <span data-theme-label>Dark</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="github-header" aria-labelledby="gh-title">
       <div>
-        <p class="github-eyebrow">HEAVENER.CO / GITHUB</p>
-        <h1>Code,<br><em>in motion.</em></h1>
-        <p class="github-subtitle">A live view of what I'm building, pulled directly from GitHub.</p>
+        <p class="section-note mono">Live repository ledger</p>
+        <h1 id="gh-title">Code,<br><em>in motion.</em></h1>
+        <p class="github-subtitle">A live view of current builds, public repositories, and recent commits pulled directly from GitHub.</p>
       </div>
-      <a class="back-link" href="https://heavener.co">← HEAVENER.CO</a>
-    </header>
+      <a class="btn-secondary" href="https://heavener.co">Back to heavener.co</a>
+    </section>
 
-    <section class="github-section profile-section">
+    <div data-error-banner hidden></div>
+
+    <section class="ledger-section" aria-labelledby="profile-heading">
       <div class="section-head">
-        <h2>Profile</h2>
-        <span class="meta" data-updated>LOADING…</span>
+        <div class="section-head-title">
+          <span class="section-index">01</span>
+          <h2 id="profile-heading">Profile</h2>
+        </div>
+        <p class="section-note mono" data-updated aria-live="polite">Loading feed...</p>
       </div>
-      <div class="profile" data-profile>
-        <div class="status-line"><span class="dot"></span>Loading GitHub…</div>
+      <div class="profile-card" data-profile>
+        <div class="state-panel">Loading GitHub profile...</div>
       </div>
     </section>
 
-    <section class="github-section">
+    <section class="ledger-section" aria-labelledby="active-projects-heading">
       <div class="section-head">
-        <h2>Projects</h2>
-        <span class="meta" data-project-count>LIVE FROM GITHUB</span>
+        <div class="section-head-title">
+          <span class="section-index">02</span>
+          <h2 id="active-projects-heading">Private &amp; active builds</h2>
+        </div>
+        <p class="section-note mono" data-project-count>Live from GitHub</p>
       </div>
-      <div class="project-grid" data-private-projects>
-        <div class="project-card"><div class="status-line"><span class="dot"></span>Loading projects…</div></div>
+      <div class="project-list" data-private-projects>
+        <div class="state-panel">Loading active projects...</div>
       </div>
     </section>
 
-    <section class="github-section">
+    <section class="ledger-section" id="repos" aria-labelledby="repos-heading">
       <div class="section-head">
-        <h2>Public repositories</h2>
-        <span class="meta">SOURCE AVAILABLE</span>
+        <div class="section-head-title">
+          <span class="section-index">03</span>
+          <h2 id="repos-heading">Public repositories</h2>
+        </div>
+        <p class="section-note">Source available on GitHub</p>
       </div>
-      <div class="repo-grid" data-repos>
-        <div class="repo"><div class="status-line"><span class="dot"></span>Loading repositories…</div></div>
+      <div class="project-list" data-repos>
+        <div class="state-panel">Loading public repositories...</div>
       </div>
     </section>
 
-    <section class="github-section">
+    <section class="ledger-section" id="activity" aria-labelledby="activity-heading">
       <div class="section-head">
-        <h2>Recent activity</h2>
-        <span class="meta">LIVE FEED</span>
+        <div class="section-head-title">
+          <span class="section-index">04</span>
+          <h2 id="activity-heading">Recent activity</h2>
+        </div>
+        <p class="section-note">Chronological event log</p>
       </div>
-      <div class="activity" data-activity>
-        <div class="activity-item"><div class="status-line"><span class="dot"></span>Loading activity…</div></div>
+      <div class="activity-list" data-activity>
+        <div class="state-panel">Loading recent activity...</div>
       </div>
     </section>
-  </div>
+  </main>
 
-  <footer class="github-footer">
-    <span>LIVE · SOURCE: GITHUB</span>
-    <a href="https://github.com/michaelheavener4" target="_blank" rel="noopener noreferrer">GITHUB ↗</a>
+  <footer class="site-footer">
+    <div class="container site-footer-inner">
+      <span>Live feed sourced from GitHub API</span>
+      <nav class="footer-links" aria-label="External links">
+        <a href="https://heavener.co">heavener.co</a>
+        <a href="https://github.com/michaelheavener4" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
   </footer>
-  <script src="/script.js"></script>
+
+  <script src="/script.js" defer></script>
 </body>
 </html>

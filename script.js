@@ -1,13 +1,22 @@
 const formatDate = (value) => {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
 };
 
 const formatRelative = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  const units = [[31536000, 'year'], [2592000, 'month'], [604800, 'week'], [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+  const units = [
+    [31536000, 'year'],
+    [2592000, 'month'],
+    [604800, 'week'],
+    [86400, 'day'],
+    [3600, 'hour'],
+    [60, 'minute']
+  ];
   for (const [size, label] of units) {
     const count = Math.floor(seconds / size);
     if (count >= 1) return `${count} ${label}${count === 1 ? '' : 's'} ago`;
@@ -15,16 +24,84 @@ const formatRelative = (value) => {
   return 'just now';
 };
 
-const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[char]));
+const escapeHtml = (value = '') => String(value).replace(/[&<>'"]/g, (char) => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  "'": '&#39;',
+  '"': '&quot;'
+}[char]));
 
-const typeLabel = (event) => event.private ? 'PRIVATE PROJECT' : ({
-  PushEvent: 'PUSH', ProjectEvent: 'PROJECT UPDATE', CreateEvent: 'CREATED', DeleteEvent: 'DELETED', PullRequestEvent: 'PULL REQUEST',
-  IssuesEvent: 'ISSUE', IssueCommentEvent: 'COMMENT', WatchEvent: 'STARRED', ForkEvent: 'FORKED', ReleaseEvent: 'RELEASE'
-}[event.type] || event.type.replace('Event', '').toUpperCase());
+const typeLabel = (event) => (event.private ? 'Private project' : ({
+  PushEvent: 'Push',
+  ProjectEvent: 'Project update',
+  CreateEvent: 'Created',
+  DeleteEvent: 'Deleted',
+  PullRequestEvent: 'Pull request',
+  IssuesEvent: 'Issue',
+  IssueCommentEvent: 'Comment',
+  WatchEvent: 'Starred',
+  ForkEvent: 'Forked',
+  ReleaseEvent: 'Release'
+}[event.type] || event.type.replace('Event', '')));
+
+function initThemeToggle() {
+  const button = document.querySelector('[data-theme-toggle]');
+  const label = document.querySelector('[data-theme-label]');
+  if (!button || !label) return;
+
+  const sync = (theme) => {
+    const isDark = theme === 'dark';
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    button.setAttribute('aria-pressed', String(isDark));
+    button.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
+    label.textContent = isDark ? 'Light' : 'Dark';
+  };
+
+  const current = document.documentElement.getAttribute('data-theme') || 'light';
+  sync(current);
+
+  button.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    sync(next);
+    try {
+      localStorage.setItem('hv-theme', next);
+    } catch (_) {}
+  });
+}
+
+function initClock() {
+  const el = document.getElementById('hv-clock');
+  if (!el) return;
+
+  const tick = () => {
+    try {
+      el.textContent = `${new Intl.DateTimeFormat('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'America/Los_Angeles'
+      }).format(new Date())} PT`;
+    } catch (_) {
+      el.textContent = '';
+    }
+  };
+
+  tick();
+  setInterval(tick, 30000);
+}
 
 async function loadGithubPage() {
   const root = document.querySelector('[data-github-root]');
   if (!root) return;
+
+  const errorBanner = document.querySelector('[data-error-banner]');
+  const updatedEl = document.querySelector('[data-updated]');
+
+  if (errorBanner) {
+    errorBanner.hidden = true;
+    errorBanner.innerHTML = '';
+  }
 
   try {
     const response = await fetch('/api/github', { headers: { Accept: 'application/json' } });
@@ -33,7 +110,7 @@ async function loadGithubPage() {
 
     document.querySelector('[data-profile]').innerHTML = `
       <a href="${escapeHtml(data.profile.html_url)}" target="_blank" rel="noopener noreferrer">
-        <img class="avatar" src="${escapeHtml(data.profile.avatar_url)}" alt="${escapeHtml(data.profile.name || data.profile.handle)}">
+        <img class="avatar" src="${escapeHtml(data.profile.avatar_url)}" alt="Avatar for ${escapeHtml(data.profile.name || data.profile.handle)}" width="76" height="76">
       </a>
       <div>
         <div class="profile-name">${escapeHtml(data.profile.name || data.profile.handle)}</div>
@@ -48,42 +125,81 @@ async function loadGithubPage() {
         </div>
       </div>`;
 
-    document.querySelector('[data-project-count]').textContent = `${data.stats.repositories} PROJECTS · ${data.stats.private_repositories} PRIVATE`;
+    document.querySelector('[data-project-count]').textContent = `${data.stats.repositories} projects, ${data.stats.private_repositories} private`;
 
     document.querySelector('[data-private-projects]').innerHTML = (data.private_projects || []).map((project) => `
-      <article class="project-card">
-        <div class="project-top"><span class="repo-meta">${escapeHtml(project.label)}</span><span class="live-mark"><span class="dot"></span>LIVE</span></div>
-        <h3>${escapeHtml(project.name)}</h3>
-        <p>${escapeHtml(project.description)}</p>
-        <div class="project-bottom">
-          <span>${escapeHtml(project.language || 'SOFTWARE')}</span>
-          <span>updated ${escapeHtml(formatRelative(project.pushed_at || project.updated_at))}</span>
-        </div>
-      </article>`).join('') || '<div class="project-card"><div class="status-line">No private projects found.</div></div>';
-
-    document.querySelector('[data-repos]').innerHTML = data.repos.map((repo) => `
-      <a class="repo ${repo.archived ? 'is-archived' : ''}" href="${escapeHtml(repo.html_url)}" target="_blank" rel="noopener noreferrer">
+      <article class="project-entry">
         <div>
-          <div class="repo-top"><span class="repo-meta">${escapeHtml(repo.language || 'CODE')}${repo.archived ? ' · ARCHIVED' : ''}</span><span class="repo-link">↗</span></div>
+          <div class="project-entry-head">
+            <span>${escapeHtml(project.label)}</span>
+            <span class="status-label">${escapeHtml(project.status || 'Active')}</span>
+          </div>
+          <h3>${escapeHtml(project.name)}</h3>
+          <p>${escapeHtml(project.description)}</p>
+        </div>
+        <div class="project-entry-foot">
+          <span>${escapeHtml(project.language || 'Software')}</span>
+          <span>Updated ${escapeHtml(formatRelative(project.pushed_at || project.updated_at))}</span>
+        </div>
+      </article>`).join('') || '<div class="state-panel">No private projects listed right now.</div>';
+
+    document.querySelector('[data-repos]').innerHTML = (data.repos || []).map((repo) => `
+      <a class="project-entry ${repo.archived ? 'is-archived' : ''}" href="${escapeHtml(repo.html_url)}" target="_blank" rel="noopener noreferrer">
+        <div>
+          <div class="project-entry-head">
+            <span>${escapeHtml(repo.language || 'Code')}${repo.archived ? ' · Archived' : ''}</span>
+            <span class="status-label">GitHub</span>
+          </div>
           <h3>${escapeHtml(repo.name)}</h3>
           <p>${escapeHtml(repo.description || 'No description yet.')}</p>
-          <div class="tags">${(repo.topics || []).slice(0, 5).map((topic) => `<span class="tag">${escapeHtml(topic)}</span>`).join('')}</div>
+          ${(repo.topics || []).length ? `<div class="tags">${repo.topics.slice(0, 5).map((topic) => `<span class="tag">${escapeHtml(topic)}</span>`).join('')}</div>` : ''}
         </div>
-        <div class="repo-bottom"><span>★ ${repo.stars} · ⑂ ${repo.forks}</span><span>${formatRelative(repo.pushed_at)}</span></div>
-      </a>`).join('') || '<div class="repo"><div class="status-line">No public repositories found.</div></div>';
+        <div class="project-entry-foot">
+          <span>${repo.stars} stars &middot; ${repo.forks} forks</span>
+          <span>${escapeHtml(formatRelative(repo.pushed_at))}</span>
+        </div>
+      </a>`).join('') || '<div class="state-panel">No public repositories returned.</div>';
 
-    document.querySelector('[data-activity]').innerHTML = data.activity.map((event) => `
-      <div class="activity-item ${event.private ? 'is-private' : ''}">
-        <div class="activity-type">${typeLabel(event)}</div>
-        <div class="activity-body">${event.private ? `<strong>${escapeHtml(event.repo)}</strong>` : `<a href="${escapeHtml(event.repo_url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(event.repo)}</strong></a>`}${event.detail ? ` <span class="activity-detail">— ${escapeHtml(event.detail)}</span>` : ''}</div>
+    document.querySelector('[data-activity]').innerHTML = (data.activity || []).map((event) => `
+      <div class="activity-item">
+        <div class="activity-type">${escapeHtml(typeLabel(event))}</div>
+        <div class="activity-body">${event.private ? `<strong>${escapeHtml(event.repo)}</strong>` : `<a href="${escapeHtml(event.repo_url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(event.repo)}</strong></a>`}${event.detail ? `: <span class="activity-detail">${escapeHtml(event.detail)}</span>` : ''}</div>
         <div class="activity-time" title="${escapeHtml(formatDate(event.created_at))}">${escapeHtml(formatRelative(event.created_at))}</div>
-      </div>`).join('') || '<div class="activity-item"><div class="status-line">No recent activity returned.</div></div>';
+      </div>`).join('') || '<div class="state-panel">No recent activity returned.</div>';
 
-    document.querySelector('[data-updated]').textContent = `LIVE · ${formatRelative(data.generated_at)}`;
+    if (updatedEl) {
+      updatedEl.textContent = `Updated ${formatRelative(data.generated_at)}`;
+    }
   } catch (error) {
-    root.innerHTML = `<p class="error">Could not load GitHub data. ${escapeHtml(error.message)}</p>`;
+    if (updatedEl) updatedEl.textContent = 'Feed unavailable';
+    if (errorBanner) {
+      errorBanner.hidden = false;
+      errorBanner.innerHTML = `
+        <div class="state-panel state-panel-error" role="alert">
+          <div><strong>Could not load live GitHub data.</strong> ${escapeHtml(error.message)}</div>
+          <button class="btn-secondary" type="button" data-retry-github>Retry feed</button>
+        </div>`;
+      const retryBtn = errorBanner.querySelector('[data-retry-github]');
+      if (retryBtn) {
+        retryBtn.addEventListener('click', () => {
+          retryBtn.disabled = true;
+          retryBtn.textContent = 'Retrying...';
+          loadGithubPage();
+        });
+      }
+    }
+    const fallback = '<div class="state-panel">Unavailable while GitHub feed cannot be reached.</div>';
+    ['[data-profile]', '[data-private-projects]', '[data-repos]', '[data-activity]'].forEach((sel) => {
+      const node = document.querySelector(sel);
+      if (node) node.innerHTML = fallback;
+    });
   }
 }
 
-loadGithubPage();
-setInterval(loadGithubPage, 120000);
+initThemeToggle();
+initClock();
+
+if (document.querySelector('[data-github-root]')) {
+  loadGithubPage();
+  setInterval(loadGithubPage, 120000);
+}
