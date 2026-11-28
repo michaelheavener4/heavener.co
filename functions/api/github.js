@@ -1,5 +1,25 @@
 const USERNAME = 'michaelheavener4';
-const CACHE_SECONDS = 120;
+const CACHE_SECONDS = 60;
+const ALLOWED_ORIGINS = new Set([
+  'https://heavener.co',
+  'https://www.heavener.co',
+  'https://github.heavener.co'
+]);
+
+export const resolveCorsOrigin = (request) => {
+  const origin = request?.headers?.get?.('Origin');
+  if (!origin) return 'https://heavener.co';
+  if (ALLOWED_ORIGINS.has(origin)) return origin;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return origin;
+  return 'https://heavener.co';
+};
+
+const corsHeaders = (request) => ({
+  'Access-Control-Allow-Origin': resolveCorsOrigin(request),
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  Vary: 'Origin'
+});
 
 const githubHeaders = (env) => {
   const headers = {
@@ -34,22 +54,20 @@ const github = async (path, env, { privateRequest = false } = {}) => {
   return response.json();
 };
 
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
+const json = (data, status = 200, request = null, cacheable = false) => new Response(JSON.stringify(data), {
   status,
   headers: {
     'Content-Type': 'application/json; charset=utf-8',
-    // The page is explicitly a live portfolio. Do not let the public API
-    // response itself become stale after a token/project update.
-    'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
+    'Cache-Control': cacheable
+      ? `public, max-age=${CACHE_SECONDS}, s-maxage=${CACHE_SECONDS}`
+      : 'no-store',
+    ...corsHeaders(request)
   }
 });
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-const activityDetail = (event) => {
+export const activityDetail = (event) => {
   const payload = event.payload || {};
   switch (event.type) {
     case 'PushEvent': {
@@ -61,7 +79,7 @@ const activityDetail = (event) => {
     case 'IssuesEvent':
       return `${payload.action || 'updated'} issue${payload.issue?.number ? ` #${payload.issue.number}` : ''}`;
     case 'IssueCommentEvent':
-      return `commented on issue #${payload.issue?.number || ''}`.trim();
+      return `commented on issue${payload.issue?.number ? ` #${payload.issue.number}` : ''}`;
     case 'CreateEvent':
       return `${payload.ref_type || 'repository'} created`;
     case 'DeleteEvent':
@@ -79,7 +97,7 @@ const activityDetail = (event) => {
 
 const repoUpdatedAt = (repo) => repo.pushed_at || repo.updated_at || null;
 
-const publicRepoView = (repo) => ({
+export const publicRepoView = (repo) => ({
   name: repo.name,
   full_name: repo.full_name,
   html_url: repo.html_url,
@@ -96,23 +114,38 @@ const publicRepoView = (repo) => ({
 // Privacy boundary: private repositories are represented only by harmless
 // portfolio metadata. No private URL, ID, branch, commit, path, diff, issue,
 // or source content is returned to the browser.
-const privateProjectView = (repo) => {
+export const privateProjectView = (repo, now = Date.now()) => {
   const pushedAt = repoUpdatedAt(repo);
-  const recentCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const recentCutoff = now - 30 * 24 * 60 * 60 * 1000;
+  const isActive = Boolean(pushedAt && new Date(pushedAt).getTime() >= recentCutoff);
   return {
     name: repo.name,
     description: repo.description || 'Private software project.',
     language: repo.language || null,
-    label: 'PRIVATE · ACTIVE',
-    status: pushedAt && new Date(pushedAt).getTime() >= recentCutoff ? 'active' : 'maintained',
+    label: isActive ? 'PRIVATE · ACTIVE' : 'PRIVATE · MAINTAINED',
+    status: isActive ? 'active' : 'maintained',
     pushed_at: pushedAt,
     updated_at: repo.updated_at || null
   };
 };
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = cache && request
+    ? new Request(new URL('/api/github', request.url).toString(), { method: 'GET' })
+    : null;
+
+  if (cache && cacheKey) {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      const response = new Response(cached.body, cached);
+      Object.entries(corsHeaders(request)).forEach(([k, v]) => response.headers.set(k, v));
+      return response;
+    }
+  }
+
   try {
-    const authenticated = Boolean(env.GITHUB_TOKEN);
+    const authenticated = Boolean(env?.GITHUB_TOKEN);
 
     const profilePromise = github(`/users/${USERNAME}`, env);
 
@@ -181,7 +214,7 @@ export async function onRequestGet({ env }) {
     let privateActivity = [];
     if (authenticated && privateRepos.length) {
       try {
-        const events = await github('/user/events?per_page=50', env, { privateRequest: true });
+        const events = await github(`/users/${USERNAME}/events?per_page=50`, env, { privateRequest: true });
         const privateNames = new Set(privateRepos.map((repo) => repo.full_name));
         const privateActivityByRepo = new Map();
         events
@@ -223,7 +256,7 @@ export async function onRequestGet({ env }) {
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
       .slice(0, 12);
 
-    return json({
+    const response = json({
       profile: {
         handle: profile.login,
         name: profile.name,
@@ -243,27 +276,30 @@ export async function onRequestGet({ env }) {
         forks: totalForks,
         languages
       },
-      private_projects: privateRepos.map(privateProjectView),
+      private_projects: privateRepos.map((repo) => privateProjectView(repo)),
       repos: publicRepos.map(publicRepoView),
       activity,
       generated_at: new Date().toISOString()
-    });
+    }, 200, request, true);
+
+    if (cache && cacheKey) {
+      const putPromise = cache.put(cacheKey, response.clone());
+      if (typeof waitUntil === 'function') waitUntil(putPromise);
+      else await putPromise;
+    }
+
+    return response;
   } catch (error) {
     console.error('GitHub API error:', error);
     return json({
-      error: 'GitHub API unavailable',
-      detail: error instanceof Error ? error.message : String(error)
-    }, 502);
+      error: 'GitHub API unavailable'
+    }, 502, request, false);
   }
 }
 
-export function onRequestOptions() {
+export function onRequestOptions({ request } = {}) {
   return new Response(null, {
     status: 204,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    }
+    headers: corsHeaders(request)
   });
 }

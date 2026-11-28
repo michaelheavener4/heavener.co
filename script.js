@@ -43,7 +43,7 @@ const typeLabel = (event) => (event.private ? 'Private project' : ({
   WatchEvent: 'Starred',
   ForkEvent: 'Forked',
   ReleaseEvent: 'Release'
-}[event.type] || event.type.replace('Event', '')));
+}[event.type] || String(event.type || '').replace('Event', '') || 'Activity'));
 
 function initThemeToggle() {
   const button = document.querySelector('[data-theme-toggle]');
@@ -91,6 +91,8 @@ function initClock() {
   setInterval(tick, 30000);
 }
 
+let hasLoadedGithubData = false;
+
 async function loadGithubPage() {
   const root = document.querySelector('[data-github-root]');
   if (!root) return;
@@ -117,11 +119,11 @@ async function loadGithubPage() {
         <div class="profile-handle">@${escapeHtml(data.profile.handle)}</div>
         ${data.profile.bio ? `<p class="profile-bio">${escapeHtml(data.profile.bio)}</p>` : ''}
         <div class="profile-stats">
-          <span>${data.stats.repositories} projects</span>
-          <span>${data.stats.public_repositories} public</span>
-          <span>${data.stats.private_repositories} private</span>
-          <span>${data.stats.stars} stars</span>
-          <span>${data.profile.followers} followers</span>
+          <span>${escapeHtml(data.stats.repositories)} projects</span>
+          <span>${escapeHtml(data.stats.public_repositories)} public</span>
+          <span>${escapeHtml(data.stats.private_repositories)} private</span>
+          <span>${escapeHtml(data.stats.stars)} stars</span>
+          <span>${escapeHtml(data.profile.followers)} followers</span>
         </div>
       </div>`;
 
@@ -155,7 +157,7 @@ async function loadGithubPage() {
           ${(repo.topics || []).length ? `<div class="tags">${repo.topics.slice(0, 5).map((topic) => `<span class="tag">${escapeHtml(topic)}</span>`).join('')}</div>` : ''}
         </div>
         <div class="project-entry-foot">
-          <span>${repo.stars} stars &middot; ${repo.forks} forks</span>
+          <span>${escapeHtml(repo.stars)} stars &middot; ${escapeHtml(repo.forks)} forks</span>
           <span>${escapeHtml(formatRelative(repo.pushed_at))}</span>
         </div>
       </a>`).join('') || '<div class="state-panel">No public repositories returned.</div>';
@@ -167,11 +169,12 @@ async function loadGithubPage() {
         <div class="activity-time" title="${escapeHtml(formatDate(event.created_at))}">${escapeHtml(formatRelative(event.created_at))}</div>
       </div>`).join('') || '<div class="state-panel">No recent activity returned.</div>';
 
+    hasLoadedGithubData = true;
     if (updatedEl) {
       updatedEl.textContent = `Updated ${formatRelative(data.generated_at)}`;
     }
   } catch (error) {
-    if (updatedEl) updatedEl.textContent = 'Feed unavailable';
+    if (updatedEl) updatedEl.textContent = hasLoadedGithubData ? 'Refresh failed (showing last loaded data)' : 'Feed unavailable';
     if (errorBanner) {
       errorBanner.hidden = false;
       errorBanner.innerHTML = `
@@ -188,11 +191,13 @@ async function loadGithubPage() {
         });
       }
     }
-    const fallback = '<div class="state-panel">Unavailable while GitHub feed cannot be reached.</div>';
-    ['[data-profile]', '[data-private-projects]', '[data-repos]', '[data-activity]'].forEach((sel) => {
-      const node = document.querySelector(sel);
-      if (node) node.innerHTML = fallback;
-    });
+    if (!hasLoadedGithubData) {
+      const fallback = '<div class="state-panel">Unavailable while GitHub feed cannot be reached.</div>';
+      ['[data-profile]', '[data-private-projects]', '[data-repos]', '[data-activity]'].forEach((sel) => {
+        const node = document.querySelector(sel);
+        if (node) node.innerHTML = fallback;
+      });
+    }
   }
 }
 
@@ -201,5 +206,7 @@ initClock();
 
 if (document.querySelector('[data-github-root]')) {
   loadGithubPage();
-  setInterval(loadGithubPage, 120000);
+  setInterval(() => {
+    if (!document.hidden) loadGithubPage();
+  }, 120000);
 }
